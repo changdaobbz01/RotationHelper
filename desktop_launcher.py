@@ -14,6 +14,7 @@ import webview
 
 APP_TITLE = "Rotation Helper Desktop"
 APP_DIR_NAME = "RotationHelperDesktop"
+STATIC_PORT = 38473
 
 
 class QuietStaticHandler(SimpleHTTPRequestHandler):
@@ -35,19 +36,12 @@ def get_storage_path() -> Path:
     return storage_path
 
 
-def find_free_port() -> int:
-    with contextlib.closing(socket.socket(socket.AF_INET, socket.SOCK_STREAM)) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
 def start_static_server(root: Path) -> tuple[ThreadingHTTPServer, str]:
-    port = find_free_port()
     handler = partial(QuietStaticHandler, directory=str(root))
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    server = ThreadingHTTPServer(("127.0.0.1", STATIC_PORT), handler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    return server, f"http://127.0.0.1:{port}/index.html"
+    return server, f"http://127.0.0.1:{STATIC_PORT}/index.html"
 
 
 def assert_required_files(root: Path) -> None:
@@ -100,6 +94,12 @@ def main() -> int:
         return 0
     except Exception as exc:
         message = f"桌面应用启动失败：{exc}"
+        if "Only one usage of each socket address" in str(exc):
+            message = (
+                "桌面应用启动失败：固定本地端口 38473 已被占用。\n"
+                "请先关闭已打开的 Rotation Helper 桌面版，"
+                "或释放 127.0.0.1:38473 后再重试。"
+            )
         show_error_message(message)
         return 1
     finally:
