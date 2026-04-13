@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rotation Helper</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Rotation Helper</p>
+          <div class="hero-title-row">
+            <h1>可转债轮动排名助手</h1>
+            <div class="hero-date-chip" id="fileDateChip">等待识别更新日期</div>
+          </div>
+          <p class="hero-copy">
+            只解析 <strong>昨天排名</strong> 和 <strong>今天排名</strong> 两个
+            Sheet，专注处理前 10 / 20 / 30 / 40 的轮动调整。
+          </p>
+        </div>
+        <div class="hero-status" id="loadStatus">等待导入工作簿</div>
+      </header>
+
+      <main class="dashboard">
+        <section class="panel upload-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">文件导入</p>
+              <h2>上传 xlsx / xlsm 文件</h2>
+            </div>
+            <div class="sheet-scope">仅解析目标 Sheet</div>
+          </div>
+
+          <label class="upload-dropzone" for="fileInput">
+            <input id="fileInput" type="file" accept=".xlsx,.xlsm,.xls" />
+            <span class="upload-title">拖入文件或点击选择</span>
+            <span class="upload-hint">
+              支持宏表 `.xlsm`，默认只读取“昨天排名 / 今天排名”。
+            </span>
+          </label>
+
+          <div class="meta-row">
+            <div class="meta-chip" id="fileNameChip">尚未加载文件</div>
+            <div class="meta-chip" id="sheetNameChip">等待识别 Sheet</div>
+          </div>
+        </section>
+
+        <section class="panel control-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">轮动参数</p>
+              <h2>分类、轮动和过滤</h2>
+            </div>
+          </div>
+
+          <div class="control-grid">
+            <label class="field">
+              <span>分类选择</span>
+              <select id="categorySelect"></select>
+            </label>
+
+            <label class="field">
+              <span>轮动范围</span>
+              <div class="range-inline">
+                <select id="rotationSelect">
+                  <option value="10">前 10</option>
+                  <option value="20">前 20</option>
+                  <option value="30">前 30</option>
+                  <option value="40">前 40</option>
+                  <option value="custom">自定义</option>
+                </select>
+                <input
+                  id="rotationInput"
+                  type="number"
+                  min="1"
+                  max="40"
+                  step="1"
+                  value="10"
+                  placeholder="1-40"
+                  aria-label="自定义轮动范围"
+                />
+              </div>
+            </label>
+
+            <label class="field">
+              <span>对比筛选</span>
+              <select id="statusFilterSelect">
+                <option value="全部">全部</option>
+                <option value="新增">新增</option>
+                <option value="持有">持有</option>
+                <option value="移出">移出</option>
+                <option value="过滤">过滤</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>原始表切换</span>
+              <select id="sheetViewSelect">
+                <option value="today">今天排名</option>
+                <option value="yesterday">昨天排名</option>
+              </select>
+            </label>
+
+            <label class="field field-search">
+              <span>搜索代码 / 名称 / 强赎提示</span>
+              <input
+                id="searchInput"
+                type="search"
+                placeholder="例如：闻泰 / 110081 / 强赎"
+              />
+            </label>
+          </div>
+        </section>
+
+        <section class="panel filter-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">手动过滤</p>
+              <h2>过滤表</h2>
+            </div>
+            <div class="panel-actions">
+              <div class="panel-tag" id="filterPanelTag">当前 0 条规则</div>
+              <button
+                class="table-button panel-collapse-button"
+                id="filterPanelToggle"
+                type="button"
+                aria-expanded="false"
+              >
+                展开过滤表
+              </button>
+            </div>
+          </div>
+
+          <div class="filter-panel-body" id="filterPanelBody" hidden>
+            <form class="filter-form" id="manualFilterForm">
+              <label class="field">
+                <span>代码</span>
+                <input id="filterCodeInput" type="text" placeholder="例如：110081" />
+              </label>
+
+              <label class="field">
+                <span>名称</span>
+                <input id="filterNameInput" type="text" placeholder="例如：闻泰转债" />
+              </label>
+
+              <label class="field field-reason">
+                <span>过滤理由</span>
+                <input
+                  id="filterReasonInput"
+                  type="text"
+                  placeholder="例如：强赎临近 / 暂不参与 / 手动排除"
+                />
+              </label>
+
+              <button class="primary-button" type="submit">加入过滤表</button>
+            </form>
+
+            <div class="meta-row">
+              <div class="meta-chip" id="filterCountChip">当前 0 条过滤规则</div>
+              <div class="meta-chip" id="filterImpactChip">
+                勾选隐藏后，轮动会自动补足到 N 个非过滤标的。
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>代码</th>
+                    <th>名称</th>
+                    <th>过滤理由</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="manualFilterTableBody">
+                  <tr>
+                    <td colspan="4" class="table-empty">
+                      暂无过滤规则，可手动录入代码、名称和过滤理由。
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="summary-grid" id="summaryGrid">
+          <article class="summary-card">
+            <span class="summary-label">昨日轮动</span>
+            <strong class="summary-value">-</strong>
+            <span class="summary-foot">等待数据</span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">今日轮动</span>
+            <strong class="summary-value">-</strong>
+            <span class="summary-foot">等待数据</span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">新增</span>
+            <strong class="summary-value">-</strong>
+            <span class="summary-foot">等待数据</span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">持有</span>
+            <strong class="summary-value">-</strong>
+            <span class="summary-foot">等待数据</span>
+          </article>
+          <article class="summary-card">
+            <span class="summary-label">移出</span>
+            <strong class="summary-value">-</strong>
+            <span class="summary-foot">等待数据</span>
+          </article>
+        </section>
+
+        <section class="panel insight-panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">聚合结论</p>
+              <h2>轮动调整提示</h2>
+            </div>
+          </div>
+          <div class="insight-list" id="insightList">
+            <p class="empty-note">导入文件后，这里会汇总新增、移出和排名波动。</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">核心对比</p>
+              <h2>轮动变化明细</h2>
+            </div>
+            <div class="panel-actions">
+              <label class="toggle-field" for="hideFilteredCheckbox">
+                <input id="hideFilteredCheckbox" type="checkbox" checked />
+                <span>隐藏过滤项</span>
+              </label>
+              <label class="toggle-field" for="hideHeldCheckbox">
+                <input id="hideHeldCheckbox" type="checkbox" />
+                <span>隐藏继续持有项</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>动作</th>
+                  <th>状态</th>
+                  <th>代码</th>
+                  <th>名称</th>
+                  <th>昨日名次</th>
+                  <th>今日名次</th>
+                  <th>名次变化</th>
+                  <th>价格</th>
+                  <th>涨幅</th>
+                  <th>强赎提示</th>
+                  <th>过滤理由</th>
+                </tr>
+              </thead>
+              <tbody id="comparisonTableBody">
+                <tr>
+                  <td colspan="11" class="table-empty">
+                    暂无数据，请先导入工作簿。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="dual-grid">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="panel-kicker">今日名单</p>
+                <h2>今日轮动清单</h2>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>今日名次</th>
+                    <th>代码</th>
+                    <th>名称</th>
+                    <th>状态</th>
+                    <th>相对昨日</th>
+                    <th>过滤理由</th>
+                  </tr>
+                </thead>
+                <tbody id="todayListBody">
+                  <tr>
+                    <td colspan="6" class="table-empty">等待导入数据。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <p class="panel-kicker">待调整</p>
+                <h2>移出名单</h2>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>昨日名次</th>
+                    <th>代码</th>
+                    <th>名称</th>
+                    <th>今日名次</th>
+                    <th>建议</th>
+                    <th>过滤理由</th>
+                  </tr>
+                </thead>
+                <tbody id="removedListBody">
+                  <tr>
+                    <td colspan="6" class="table-empty">等待导入数据。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <p class="panel-kicker">查看与过滤</p>
+              <h2>原始排名明细</h2>
+            </div>
+            <div class="panel-tag" id="rawTableTag">今天排名 / 浮动阈值</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>最新排名</th>
+                  <th>昨日排名</th>
+                  <th>代码</th>
+                  <th>名称</th>
+                  <th>价格</th>
+                  <th>涨幅</th>
+                  <th>强赎提示</th>
+                  <th>过滤理由</th>
+                </tr>
+              </thead>
+              <tbody id="rawTableBody">
+                <tr>
+                  <td colspan="8" class="table-empty">
+                    导入后可查看选中分类下的完整明细。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="./assets/vendor/xlsx.full.min.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
